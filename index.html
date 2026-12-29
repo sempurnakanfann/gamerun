@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cyber Run 3D</title>
+    <!-- Font Futuristik Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS untuk susun atur HUD responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- GLTFLoader untuk sokongan model .glb / .gltf -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05020f;
+            font-family: 'Rajdhani', sans-serif;
+            touch-action: none;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        /* Kesan teks neon */
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.8), 0 0 20px rgba(0, 255, 255, 0.5);
+        }
+        .neon-text-magenta {
+            text-shadow: 0 0 10px rgba(255, 0, 255, 0.8), 0 0 25px rgba(255, 0, 255, 0.6);
+        }
+        .neon-text-gold {
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.8), 0 0 20px rgba(255, 165, 0, 0.5);
+        }
+        /* Butang Neon */
+        .btn-cyber {
+            background: linear-gradient(135deg, rgba(255, 0, 128, 0.9), rgba(0, 212, 255, 0.9));
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.4);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-cyber:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 0, 255, 0.8), inset 0 0 15px rgba(255, 255, 255, 0.6);
+        }
+        .btn-cyber:active {
+            transform: scale(0.95);
+        }
+        /* Butang kawalan mudah alih */
+        .touch-btn {
+            background: rgba(15, 10, 35, 0.55);
+            border: 2px solid rgba(0, 255, 255, 0.5);
+            backdrop-filter: blur(4px);
+            box-shadow: 0 0 12px rgba(0, 255, 255, 0.25);
+            transition: background 0.1s, transform 0.1s;
+        }
+        .touch-btn:active {
+            background: rgba(0, 255, 255, 0.35);
+            transform: scale(0.92);
+        }
+        /* Kesan Drag & Drop overlay */
+        #drop-overlay {
+            border: 3px dashed rgba(0, 255, 255, 0.85);
+            background: rgba(6, 2, 24, 0.85);
+            backdrop-filter: blur(6px);
+        }
+        /* Pelaras julat (Slider) tersuai */
+        input[type="range"] {
+            accent-color: #00ffff;
+        }
+        /* Animasi garisan scanline halus */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.12) 50%,
+                rgba(0,0,0,0.12)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- Kanvas Three.js -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Kesan visual scanlines retro -->
+    <div class="scanlines fixed inset-0 z-10 opacity-40"></div>
+
+    <!-- Input Fail Tersembunyi untuk Muat Naik .glb/.gltf -->
+    <input type="file" id="glb-file-input" accept=".glb,.gltf" class="hidden" />
+
+    <!-- Tindanan Drag & Drop Fail -->
+    <div id="drop-overlay" class="fixed inset-4 z-50 rounded-3xl flex flex-col items-center justify-center text-center pointer-events-none hidden">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 text-cyan-400 mb-3 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+        <div class="font-orbitron text-2xl sm:text-3xl font-bold text-cyan-300 neon-text-cyan">Lepaskan Fail .GLB Di Sini</div>
+        <div class="text-sm text-gray-300 mt-1">Model watak 3D akan terus dimuatkan ke dalam permainan</div>
+    </div>
+
+    <!-- HUD (Paparan Semasa Bermain) -->
+    <div id="hud" class="fixed inset-x-0 top-0 z-20 p-4 sm:p-6 flex justify-between items-start pointer-events-none hidden">
+        <!-- Kiri: Skor & Kelajuan -->
+        <div class="flex flex-col gap-1 bg-black/40 backdrop-blur-md border border-cyan-500/40 rounded-xl px-4 py-2 shadow-lg">
+            <div class="text-xs uppercase tracking-widest text-cyan-300 font-semibold">Skor</div>
+            <div id="score-display" class="font-orbitron text-2xl sm:text-3xl font-black text-white neon-text-cyan leading-none">0</div>
+            <div class="flex items-center gap-2 mt-1 text-xs sm:text-sm text-fuchsia-300 font-semibold">
+                <span>Kelajuan:</span>
+                <span id="speed-display" class="font-orbitron text-fuchsia-400">1.0x</span>
+            </div>
+        </div>
+
+        <!-- Kanan: Syiling, Skor Tertinggi, Jeda & Bunyi -->
+        <div class="flex items-start gap-2 sm:gap-3">
+            <div class="flex flex-col items-end gap-1 bg-black/40 backdrop-blur-md border border-amber-400/40 rounded-xl px-4 py-2 shadow-lg">
+                <div class="flex items-center gap-1.5">
+                    <span class="inline-block w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                    <span class="text-xs uppercase tracking-widest text-amber-300 font-semibold">Syiling</span>
+                    <span id="coin-display" class="font-orbitron text-lg sm:text-xl font-bold text-amber-300 neon-text-gold ml-1">0</span>
+                </div>
+                <div class="text-[11px] sm:text-xs text-gray-300">
+                    Skor Tertinggi: <span id="highscore-display" class="font-orbitron text-cyan-300 font-bold">0</span>
+                </div>
+            </div>
+
+            <!-- Butang Jeda / Tetapan Model -->
+            <button id="pause-btn" class="pointer-events-auto p-3 rounded-xl bg-black/50 backdrop-blur-md border border-fuchsia-400/50 text-fuchsia-300 hover:bg-fuchsia-500/20 transition shadow-lg" aria-label="Jeda Permainan" title="Jeda / Tetapan">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </button>
+
+            <!-- Butang Hidup/Mati Bunyi -->
+            <button id="sound-toggle" class="pointer-events-auto p-3 rounded-xl bg-black/50 backdrop-blur-md border border-cyan-400/50 text-cyan-300 hover:bg-cyan-500/20 transition shadow-lg" aria-label="Tukar Bunyi">
+                <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+                </svg>
+                <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6 hidden text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Kawalan Sentuh Pada Skrin (Untuk Peranti Mudah Alih & Tablet) -->
+    <div id="mobile-controls" class="fixed inset-x-0 bottom-5 z-20 px-6 flex justify-between items-center pointer-events-none hidden">
+        <div class="flex gap-3 pointer-events-auto">
+            <button id="btn-left" class="touch-btn w-14 h-14 rounded-2xl flex items-center justify-center text-cyan-300 text-2xl font-bold" aria-label="Kiri">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+            </button>
+            <button id="btn-right" class="touch-btn w-14 h-14 rounded-2xl flex items-center justify-center text-cyan-300 text-2xl font-bold" aria-label="Kanan">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+            </button>
+        </div>
+        <div class="pointer-events-auto">
+            <button id="btn-jump" class="touch-btn w-16 h-16 rounded-full flex items-center justify-center text-fuchsia-300 border-fuchsia-400/60" aria-label="Lompat">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-9 h-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Skrin Mula (Start Screen Overlay) -->
+    <div id="start-screen" class="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#060214]/70 backdrop-blur-sm px-4 text-center overflow-y-auto py-6">
+        <div class="max-w-lg w-full flex flex-col items-center">
+            <div class="text-xs sm:text-sm uppercase tracking-[0.35em] text-cyan-300 font-semibold mb-1">Perlumbaan Neon Futuristik</div>
+            <h1 class="font-orbitron text-5xl sm:text-6xl md:text-7xl font-black tracking-wider text-white neon-text-magenta mb-3">
+                CYBER <span class="text-cyan-400 neon-text-cyan">RUN</span> 3D
+            </h1>
+            <p class="text-gray-300 text-sm sm:text-base mb-5 max-w-md">
+                Elak halangan neon, kumpul syiling emas dan pecahkan rekod kelajuan tertinggi anda!
+            </p>
+
+            <div class="text-xs sm:text-sm text-cyan-200 mb-4 bg-black/40 border border-cyan-500/30 rounded-full px-4 py-1">
+                Skor Tertinggi: <span id="start-highscore" class="font-orbitron font-bold text-amber-300 ml-1">0</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 w-full max-w-sm mb-4">
+                <button id="start-btn" class="btn-cyber font-orbitron text-xl font-bold tracking-widest px-8 py-3.5 rounded-2xl text-white cursor-pointer flex-1">
+                    MULA
+                </button>
+                <button id="upload-glb-btn" class="flex items-center justify-center gap-2 bg-black/60 hover:bg-cyan-500/20 border-2 border-cyan-400/70 text-cyan-200 font-orbitron text-xs sm:text-sm font-bold px-4 py-3.5 rounded-2xl transition cursor-pointer shadow-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    <span>Muat Naik Model (.glb)</span>
+                </button>
+            </div>
+
+            <!-- Pilihan Model Sedia Ada (Preset: Default, Nami, Luffy) -->
+            <div class="w-full max-w-sm mb-4">
+                <div class="text-[11px] uppercase tracking-widest text-cyan-300/80 mb-2">Atau Pilih Model Sedia Ada</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button data-preset="default" class="preset-btn bg-cyan-500/20 border border-cyan-400 text-cyan-200 text-xs font-bold py-2 px-2 rounded-xl transition cursor-pointer">
+                        Default
+                    </button>
+                    <button data-preset="nami" class="preset-btn bg-black/50 hover:bg-fuchsia-500/20 border border-white/20 text-gray-200 text-xs font-bold py-2 px-2 rounded-xl transition cursor-pointer">
+                        Nami
+                    </button>
+                    <button data-preset="luffy" class="preset-btn bg-black/50 hover:bg-fuchsia-500/20 border border-white/20 text-gray-200 text-xs font-bold py-2 px-2 rounded-xl transition cursor-pointer">
+                        Luffy
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel Status & Pelarasan Model .GLB -->
+            <div class="w-full max-w-sm bg-black/55 border border-cyan-500/30 rounded-2xl p-3 mb-5 text-left">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="text-xs text-gray-200 truncate">
+                        <span class="text-cyan-400 font-bold">Model:</span>
+                        <span id="model-status-text">Peluncur Neon (Default)</span>
+                    </div>
+                    <button id="toggle-model-panel-btn" class="text-[11px] font-bold text-fuchsia-300 hover:text-fuchsia-200 underline shrink-0 cursor-pointer">
+                        Tetapan
+                    </button>
+                </div>
+
+                <!-- Panel Boleh Lipat (Collapsible) -->
+                <div id="model-settings-panel" class="hidden mt-3 pt-3 border-t border-white/10 flex flex-col gap-3">
+                    <div class="flex flex-col gap-1">
+                        <div class="flex justify-between text-xs text-gray-300">
+                            <span>Skala Model</span>
+                            <span id="scale-value-label" class="font-orbitron text-cyan-300">1.0x</span>
+                        </div>
+                        <input id="model-scale-slider" type="range" min="0.4" max="2.5" step="0.05" value="1.0" class="w-full cursor-pointer">
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="rotate-180-btn" class="flex-1 bg-indigo-950/80 hover:bg-indigo-800/80 border border-cyan-400/50 text-cyan-200 text-xs font-bold py-2 px-3 rounded-xl transition cursor-pointer">
+                            Putar 180°
+                        </button>
+                        <button id="reset-model-btn" class="flex-1 bg-rose-950/70 hover:bg-rose-900/80 border border-rose-400/50 text-rose-200 text-xs font-bold py-2 px-3 rounded-xl transition cursor-pointer">
+                            Reset Default
+                        </button>
+                    </div>
+                    <div class="text-[11px] text-gray-400 text-center">
+                        Tip: Anda juga boleh seret &amp; lepas (drag &amp; drop) fail .glb terus ke skrin.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panduan Kawalan -->
+            <div class="grid grid-cols-2 gap-3 text-xs sm:text-sm text-gray-300 bg-black/50 border border-white/10 rounded-xl p-3.5 w-full max-w-sm">
+                <div class="flex flex-col items-center">
+                    <span class="font-orbitron text-cyan-300 font-bold mb-1">A / D atau ◀ ▶</span>
+                    <span>Tukar Lorong</span>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="font-orbitron text-fuchsia-300 font-bold mb-1">W / Space atau ▲</span>
+                    <span>Lompat Halangan</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Skrin Jeda (Pause Overlay) -->
+    <div id="pause-screen" class="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#060214]/75 backdrop-blur-md px-4 text-center hidden">
+        <div class="bg-[#120624]/90 border-2 border-cyan-400/60 rounded-3xl p-7 max-w-sm w-full shadow-[0_0_35px_rgba(0,255,255,0.25)] flex flex-col items-center gap-3">
+            <h2 class="font-orbitron text-3xl sm:text-4xl font-black text-cyan-300 neon-text-cyan">JEDA</h2>
+            <p class="text-xs text-gray-300 mb-1">Permainan dihentikan sementara.</p>
+
+            <button id="resume-btn" class="btn-cyber font-orbitron text-lg font-bold tracking-widest px-8 py-3 rounded-2xl text-white cursor-pointer w-full">
+                SAMBUNG
+            </button>
+
+            <!-- Pilihan Model Preset di Skrin Jeda -->
+            <div class="w-full grid grid-cols-3 gap-2">
+                <button data-preset="default" class="preset-btn bg-cyan-500/20 border border-cyan-400 text-cyan-200 text-xs font-bold py-2 px-2 rounded-xl transition cursor-pointer">
+                    Default
+                </button>
+                <button data-preset="nami" class="preset-btn bg-black/50 hover:bg-fuchsia-500/20 border border-white/20 text-gray-200 text-xs font-bold py-2 px-2 rounded-xl transition cursor-pointer">
+                    Nami
+                </button>
+                <button data-preset="luffy" class="preset-btn bg-black/50 hover:bg-fuchsia-500/20 border border-white/20 text-gray-200 text-xs font-bold py-2 px-2 rounded-xl transition cursor-pointer">
+                    Luffy
+                </button>
+            </div>
+
+            <button id="pause-upload-btn" class="w-full bg-black/60 hover:bg-cyan-500/20 border border-cyan-400/60 text-cyan-200 font-orbitron text-xs font-bold py-3 px-4 rounded-xl transition cursor-pointer">
+                Muat Naik Model (.glb)
+            </button>
+            <div class="w-full flex gap-2">
+                <button id="pause-rotate-btn" class="flex-1 bg-indigo-950/80 hover:bg-indigo-800/80 border border-cyan-400/40 text-cyan-200 text-xs font-bold py-2.5 rounded-xl cursor-pointer">
+                    Putar 180°
+                </button>
+                <button id="pause-reset-btn" class="flex-1 bg-rose-950/70 hover:bg-rose-900/80 border border-rose-400/40 text-rose-200 text-xs font-bold py-2.5 rounded-xl cursor-pointer">
+                    Reset Default
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Skrin Tamat Permainan (Game Over Overlay) -->
+    <div id="gameover-screen" class="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#090112]/80 backdrop-blur-md px-4 text-center hidden">
+        <div class="bg-[#120624]/90 border-2 border-fuchsia-500/60 rounded-3xl p-8 max-w-md w-full shadow-[0_0_40px_rgba(255,0,255,0.3)] flex flex-col items-center">
+            <h2 class="font-orbitron text-4xl sm:text-5xl font-black text-rose-500 neon-text-magenta mb-2">TAMAT!</h2>
+            <p class="text-gray-300 mb-6">Anda terlanggar halangan neon.</p>
+
+            <div class="w-full grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-black/50 border border-cyan-500/30 rounded-xl p-3">
+                    <div class="text-xs uppercase tracking-wider text-cyan-300">Skor Akhir</div>
+                    <div id="final-score" class="font-orbitron text-2xl sm:text-3xl font-bold text-white neon-text-cyan">0</div>
+                </div>
+                <div class="bg-black/50 border border-amber-400/30 rounded-xl p-3">
+                    <div class="text-xs uppercase tracking-wider text-amber-300">Syiling</div>
+                    <div id="final-coins" class="font-orbitron text-2xl sm:text-3xl font-bold text-amber-300 neon-text-gold">0</div>
+                </div>
+            </div>
+
+            <div class="mb-6 text-sm text-gray-300">
+                Skor Tertinggi: <span id="final-highscore" class="font-orbitron text-lg text-fuchsia-400 font-bold ml-1">0</span>
+            </div>
+
+            <button id="restart-btn" class="btn-cyber font-orbitron text-lg sm:text-xl font-bold tracking-widest px-10 py-3.5 rounded-2xl text-white cursor-pointer w-full mb-3">
+                MAIN SEMULA
+            </button>
+            <button id="gameover-upload-btn" class="w-full bg-black/60 hover:bg-cyan-500/20 border border-cyan-400/60 text-cyan-200 font-orbitron text-xs font-bold py-3 px-4 rounded-xl transition cursor-pointer">
+                Tukar Model (.glb)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. SISTEM AUDIO RETRO (Web Audio API - Tiada fail luar)
+        // ============================================================
+        class RetroSound {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playJump() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            }
+
+            playSwitch() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(420, now + 0.06);
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+
+            playCoin() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.setValueAtTime(1320, now + 0.06);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            playCrash() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(120, now);
+                osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.52);
+            }
+
+            playUploadSuccess() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+                    gain.gain.setValueAtTime(0.11, now + idx * 0.07);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.07);
+                    osc.stop(now + idx * 0.07 + 0.26);
+                });
+            }
+        }
+
+        const soundFX = new RetroSound();
+
+        // ============================================================
+        // 2. PEMBOLEHUBAH PERMAINAN & ELEMEN UI
+        // ============================================================
+        const LANE_WIDTH = 3.2;
+        const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+        const BASE_SPEED = 28;
+        const MAX_SPEED = 78;
+        const GRAVITY = -42;
+        const JUMP_FORCE = 16.5;
+        const PLAYER_BASE_Y = 0.65;
+
+        // Laluan fail model preset (letak fail .glb dalam folder yang sama dengan HTML ini)
+        const PRESET_MODELS = {
+            nami: { url: './nami.glb', name: 'Nami' },
+            luffy: { url: './luffy.glb', name: 'Luffy' }
+        };
+
+        let scene, camera, renderer;
+        let playerGroup, defaultModelGroup, customModelWrapper, engineGlow;
+        let gridHelper1, gridHelper2, sunMesh;
+        let obstacles = [];
+        let coins = [];
+        let particles = [];
+
+        // Pembolehubah Model .GLB & Animasi
+        let gltfLoader = null;
+        let isCustomModel = false;
+        let baseNormalizedScale = 1.0;
+        let userScaleMultiplier = 1.0;
+        let customRotationY = Math.PI;
+        let mixer = null;
+        let runAction = null;
+        let jumpAction = null;
+        let activeAction = null;
+        let activeModelName = 'Peluncur Neon (Default)';
+        let activeAnimCount = 0;
+
+        let gameState = 'START'; // 'START', 'PLAYING', 'PAUSED', 'GAMEOVER'
+        let currentLane = 1; // 0 = Kiri, 1 = Tengah, 2 = Kanan
+        let targetX = LANES[1];
+        let playerVelocityY = 0;
+        let isGrounded = true;
+
+        let score = 0;
+        let coinCount = 0;
+        let highScore = parseInt(localStorage.getItem('cyber_run_3d_highscore') || '0', 10);
+        let speed = BASE_SPEED;
+        let spawnTimer = 0;
+        let coinSpawnTimer = 0;
+        let clock = new THREE.Clock();
+
+        // Elemen DOM
+        const canvas = document.getElementById('game-canvas');
+        const hud = document.getElementById('hud');
+        const mobileControls = document.getElementById('mobile-controls');
+        const startScreen = document.getElementById('start-screen');
+        const pauseScreen = document.getElementById('pause-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const dropOverlay = document.getElementById('drop-overlay');
+        const glbFileInput = document.getElementById('glb-file-input');
+        const scoreDisplay = document.getElementById('score-display');
+        const speedDisplay = document.getElementById('speed-display');
+        const coinDisplay = document.getElementById('coin-display');
+        const highscoreDisplay = document.getElementById('highscore-display');
+        const startHighscore = document.getElementById('start-highscore');
+        const finalScore = document.getElementById('final-score');
+        const finalCoins = document.getElementById('final-coins');
+        const finalHighscore = document.getElementById('final-highscore');
+        const soundToggleBtn = document.getElementById('sound-toggle');
+        const iconSoundOn = document.getElementById('icon-sound-on');
+        const iconSoundOff = document.getElementById('icon-sound-off');
+        const modelStatusText = document.getElementById('model-status-text');
+        const modelSettingsPanel = document.getElementById('model-settings-panel');
+        const modelScaleSlider = document.getElementById('model-scale-slider');
+        const scaleValueLabel = document.getElementById('scale-value-label');
+        const presetButtons = document.querySelectorAll('.preset-btn');
+
+        highscoreDisplay.textContent = highScore;
+        startHighscore.textContent = highScore;
+
+        // ============================================================
+        // 3. INISIALISASI DUNIA 3D (Three.js)
+        // ============================================================
+        function initThree() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090218);
+            scene.fog = new THREE.FogExp2(0x13042b, 0.015);
+
+            if (typeof THREE.GLTFLoader === 'function') {
+                gltfLoader = new THREE.GLTFLoader();
+            }
+
+            camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
+            camera.position.set(0, 4.8, 9.5);
+            camera.lookAt(0, 1.2, -12);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.outputEncoding = THREE.sRGBEncoding;
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+            scene.add(ambientLight);
+
+            const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x331155, 0.8);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+            dirLight.position.set(10, 20, 15);
+            scene.add(dirLight);
+
+            const rimLight = new THREE.DirectionalLight(0x00ffff, 0.9);
+            rimLight.position.set(-10, 10, -10);
+            scene.add(rimLight);
+
+            const magentaLight = new THREE.PointLight(0xff00aa, 2.2, 40);
+            magentaLight.position.set(0, 6, -5);
+            scene.add(magentaLight);
+
+            createEnvironment();
+            createPlayer();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createEnvironment() {
+            const sunGeo = new THREE.CircleGeometry(18, 32);
+            const sunMat = new THREE.MeshBasicMaterial({
+                color: 0xff2a85,
+                fog: false
+            });
+            sunMesh = new THREE.Mesh(sunGeo, sunMat);
+            sunMesh.position.set(0, 11, -135);
+            scene.add(sunMesh);
+
+            const haloGeo = new THREE.RingGeometry(18.5, 22, 32);
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0xffaa00,
+                transparent: true,
+                opacity: 0.45,
+                fog: false
+            });
+            const halo = new THREE.Mesh(haloGeo, haloMat);
+            halo.position.set(0, 11, -135.2);
+            scene.add(halo);
+
+            const floorGeo = new THREE.PlaneGeometry(120, 260);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: 0x0b031f,
+                roughness: 0.3,
+                metalness: 0.8
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.z = -90;
+            scene.add(floor);
+
+            gridHelper1 = new THREE.GridHelper(120, 40, 0xff00ff, 0x00ffff);
+            gridHelper1.position.set(0, 0.02, -30);
+            scene.add(gridHelper1);
+
+            gridHelper2 = new THREE.GridHelper(120, 40, 0xff00ff, 0x00ffff);
+            gridHelper2.position.set(0, 0.02, -150);
+            scene.add(gridHelper2);
+
+            const railGeo = new THREE.BoxGeometry(0.25, 0.35, 240);
+            const railMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+            const leftRail = new THREE.Mesh(railGeo, railMat);
+            leftRail.position.set(-LANE_WIDTH * 1.65, 0.18, -90);
+            scene.add(leftRail);
+
+            const rightRail = new THREE.Mesh(railGeo, railMat);
+            rightRail.position.set(LANE_WIDTH * 1.65, 0.18, -90);
+            scene.add(rightRail);
+
+            const starGeo = new THREE.BufferGeometry();
+            const starCount = 300;
+            const starPos = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i++) {
+                starPos[i * 3] = (Math.random() - 0.5) * 200;
+                starPos[i * 3 + 1] = Math.random() * 60 + 8;
+                starPos[i * 3 + 2] = -Math.random() * 160 - 20;
+            }
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+            const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, fog: false });
+            scene.add(new THREE.Points(starGeo, starMat));
+        }
+
+        function createPlayer() {
+            playerGroup = new THREE.Group();
+            defaultModelGroup = new THREE.Group();
+
+            const bodyGeo = new THREE.ConeGeometry(0.85, 2.5, 4);
+            bodyGeo.rotateX(-Math.PI / 2);
+            bodyGeo.rotateZ(Math.PI / 4);
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: 0x00ffff,
+                emissive: 0x0066aa,
+                emissiveIntensity: 0.7,
+                roughness: 0.2,
+                metalness: 0.9
+            });
+            const playerBody = new THREE.Mesh(bodyGeo, bodyMat);
+            defaultModelGroup.add(playerBody);
+
+            const cockpitGeo = new THREE.BoxGeometry(0.6, 0.32, 0.9);
+            const cockpitMat = new THREE.MeshBasicMaterial({ color: 0xff00ff });
+            const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+            cockpit.position.set(0, 0.28, 0.1);
+            defaultModelGroup.add(cockpit);
+
+            const wingGeo = new THREE.BoxGeometry(2.1, 0.1, 0.8);
+            const wingMat = new THREE.MeshStandardMaterial({
+                color: 0xff00aa,
+                emissive: 0x880055,
+                emissiveIntensity: 0.8
+            });
+            const wings = new THREE.Mesh(wingGeo, wingMat);
+            wings.position.set(0, -0.05, 0.55);
+            defaultModelGroup.add(wings);
+
+            const thrusterGeo = new THREE.CylinderGeometry(0.25, 0.1, 0.8, 8);
+            thrusterGeo.rotateX(Math.PI / 2);
+            const thrusterMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+            engineGlow = new THREE.Mesh(thrusterGeo, thrusterMat);
+            engineGlow.position.set(0, 0, 1.35);
+            defaultModelGroup.add(engineGlow);
+
+            const underLight = new THREE.PointLight(0x00ffff, 2, 7);
+            underLight.position.set(0, -0.3, 0);
+            defaultModelGroup.add(underLight);
+
+            playerGroup.add(defaultModelGroup);
+            playerGroup.position.set(LANES[1], PLAYER_BASE_Y, 0);
+            scene.add(playerGroup);
+        }
+
+        // ============================================================
+        // 3B. PENGURUSAN MODEL .GLB / .GLTF & ANIMATION MIXER
+        // ============================================================
+        function getPlayerBaseY() {
+            return isCustomModel ? 0.0 : PLAYER_BASE_Y;
+        }
+
+        function setActivePresetUI(presetKey) {
+            presetButtons.forEach(btn => {
+                const isActive = btn.dataset.preset === presetKey;
+                btn.classList.toggle('bg-cyan-500/20', isActive);
+                btn.classList.toggle('border-cyan-400', isActive);
+                btn.classList.toggle('text-cyan-200', isActive);
+                btn.classList.toggle('bg-black/50', !isActive);
+                btn.classList.toggle('border-white/20', !isActive);
+                btn.classList.toggle('text-gray-200', !isActive);
+            });
+        }
+
+        function updateModelStatusUI() {
+            if (isCustomModel) {
+                const animInfo = activeAnimCount > 0 ? ` (Animasi ditemui: ${activeAnimCount})` : ' (Tiada animasi)';
+                modelStatusText.textContent = `Model aktif: ${activeModelName}${animInfo}`;
+            } else {
+                modelStatusText.textContent = 'Peluncur Neon (Default)';
+            }
+        }
+
+        function clearCustomModel() {
+            if (customModelWrapper) {
+                playerGroup.remove(customModelWrapper);
+                customModelWrapper = null;
+            }
+            if (mixer) {
+                mixer.stopAllAction();
+                mixer = null;
+            }
+            runAction = null;
+            jumpAction = null;
+            activeAction = null;
+            activeAnimCount = 0;
+        }
+
+        function resetToDefaultModel() {
+            clearCustomModel();
+            isCustomModel = false;
+            defaultModelGroup.visible = true;
+            activeModelName = 'Peluncur Neon (Default)';
+            playerGroup.position.y = PLAYER_BASE_Y;
+            playerGroup.rotation.set(0, 0, 0);
+            setActivePresetUI('default');
+            updateModelStatusUI();
+        }
+
+        function applyCustomModelScaleAndRotation() {
+            if (!customModelWrapper) return;
+            customModelWrapper.scale.setScalar(baseNormalizedScale * userScaleMultiplier);
+            customModelWrapper.rotation.y = customRotationY;
+        }
+
+        function fadeToAction(newAction, duration = 0.2) {
+            if (!newAction || newAction === activeAction) return;
+            const prevAction = activeAction;
+            activeAction = newAction;
+            if (prevAction) prevAction.fadeOut(duration);
+            activeAction.reset().fadeIn(duration).play();
+        }
+
+        function setupLoadedGLTF(gltf, displayName, presetKey = null) {
+            clearCustomModel();
+
+            const root = gltf.scene;
+            customModelWrapper = new THREE.Group();
+
+            const box = new THREE.Box3().setFromObject(root);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+
+            root.position.x -= center.x;
+            root.position.z -= center.z;
+            root.position.y -= box.min.y;
+
+            const targetHeight = 1.85;
+            const maxDim = Math.max(size.y, 0.001);
+            baseNormalizedScale = targetHeight / maxDim;
+
+            customModelWrapper.add(root);
+            applyCustomModelScaleAndRotation();
+
+            defaultModelGroup.visible = false;
+            playerGroup.add(customModelWrapper);
+            isCustomModel = true;
+            playerGroup.position.y = getPlayerBaseY();
+            playerGroup.rotation.set(0, 0, 0);
+
+            const clips = gltf.animations || [];
+            activeAnimCount = clips.length;
+            if (clips.length > 0) {
+                mixer = new THREE.AnimationMixer(root);
+
+                const runClip = clips.find(c => /run|walk|sprint|jog/i.test(c.name))
+                    || clips.find(c => /idle/i.test(c.name))
+                    || clips[0];
+                runAction = mixer.clipAction(runClip);
+
+                const jumpClip = clips.find(c => /jump|leap|hop/i.test(c.name));
+                if (jumpClip) {
+                    jumpAction = mixer.clipAction(jumpClip);
+                }
+
+                activeAction = runAction;
+                activeAction.play();
+            }
+
+            activeModelName = displayName;
+            setActivePresetUI(presetKey);
+            updateModelStatusUI();
+            modelSettingsPanel.classList.remove('hidden');
+            soundFX.init();
+            soundFX.playUploadSuccess();
+        }
+
+        function loadGLBFile(file) {
+            if (!file) return;
+            if (!gltfLoader) {
+                modelStatusText.textContent = 'Ralat: GLTFLoader gagal dimuatkan.';
+                return;
+            }
+
+            const validExt = /\.(glb|gltf)$/i.test(file.name);
+            if (!validExt) {
+                modelStatusText.textContent = 'Sila pilih fail .glb atau .gltf sahaja.';
+                return;
+            }
+
+            modelStatusText.textContent = `Memuatkan ${file.name}...`;
+            const url = URL.createObjectURL(file);
+
+            gltfLoader.load(
+                url,
+                (gltf) => {
+                    URL.revokeObjectURL(url);
+                    setupLoadedGLTF(gltf, file.name, null);
+                },
+                undefined,
+                (error) => {
+                    URL.revokeObjectURL(url);
+                    console.error('Ralat memuatkan GLB:', error);
+                    modelStatusText.textContent = 'Gagal membaca fail .glb tersebut.';
+                }
+            );
+        }
+
+        function loadGLBFromURL(url, displayName, presetKey) {
+            if (!gltfLoader) {
+                modelStatusText.textContent = 'Ralat: GLTFLoader gagal dimuatkan.';
+                return;
+            }
+
+            modelStatusText.textContent = `Memuatkan ${displayName}...`;
+
+            gltfLoader.load(
+                url,
+                (gltf) => {
+                    setupLoadedGLTF(gltf, displayName, presetKey);
+                },
+                undefined,
+                (error) => {
+                    console.error('Ralat memuatkan model preset:', error);
+                    modelStatusText.textContent = `Gagal memuatkan ${displayName}. Pastikan fail wujud & guna server.`;
+                }
+            );
+        }
+
+        // ============================================================
+        // 4. PENJANA HALANGAN, SYILING & ZARAH (PARTICLES)
+        // ============================================================
+        function spawnObstacle() {
+            const laneIndices = [0, 1, 2];
+            const numObstacles = Math.random() < 0.38 && score > 120 ? 2 : 1;
+
+            for (let i = 0; i < numObstacles; i++) {
+                const randIdx = Math.floor(Math.random() * laneIndices.length);
+                const lane = laneIndices.splice(randIdx, 1)[0];
+
+                const isTall = Math.random() > 0.45;
+                const height = isTall ? 2.4 : 1.15;
+                const geo = new THREE.BoxGeometry(2.1, height, 1.3);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0xff0055,
+                    emissive: 0xcc0033,
+                    emissiveIntensity: 0.75,
+                    roughness: 0.3
+                });
+
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(LANES[lane], height / 2, -110);
+
+                const edges = new THREE.EdgesGeometry(geo);
+                const lineMat = new THREE.LineBasicMaterial({ color: 0x00ffff });
+                const wireframe = new THREE.LineSegments(edges, lineMat);
+                mesh.add(wireframe);
+
+                scene.add(mesh);
+                obstacles.push({
+                    mesh: mesh,
+                    lane: lane,
+                    width: 2.1,
+                    height: height,
+                    depth: 1.3
+                });
+            }
+        }
+
+        function spawnCoin() {
+            const lane = Math.floor(Math.random() * 3);
+            const geo = new THREE.OctahedronGeometry(0.5, 0);
+            const mat = new THREE.MeshStandardMaterial({
+                color: 0xffd700,
+                emissive: 0xff9900,
+                emissiveIntensity: 0.9,
+                metalness: 0.9,
+                roughness: 0.1
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(LANES[lane], 1.15, -110);
+            scene.add(mesh);
+            coins.push(mesh);
+        }
+
+        function createBurst(position, colorHex, count = 14) {
+            const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(position);
+                p.userData.vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 14,
+                    (Math.random() - 0.2) * 12,
+                    (Math.random() - 0.5) * 14
+                );
+                p.userData.life = 1.0;
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        // ============================================================
+        // 5. KAWALAN PEMAIN (Papan Kekunci & Sentuh/Swipe)
+        // ============================================================
+        function moveLeft() {
+            if (gameState !== 'PLAYING') return;
+            if (currentLane > 0) {
+                currentLane--;
+                targetX = LANES[currentLane];
+                soundFX.playSwitch();
+            }
+        }
+
+        function moveRight() {
+            if (gameState !== 'PLAYING') return;
+            if (currentLane < 2) {
+                currentLane++;
+                targetX = LANES[currentLane];
+                soundFX.playSwitch();
+            }
+        }
+
+        function jump() {
+            if (gameState !== 'PLAYING') return;
+            if (isGrounded) {
+                playerVelocityY = JUMP_FORCE;
+                isGrounded = false;
+                soundFX.playJump();
+                if (isCustomModel && jumpAction) {
+                    fadeToAction(jumpAction, 0.12);
+                }
+            }
+        }
+
+        function togglePause() {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                pauseScreen.classList.remove('hidden');
+            } else if (gameState === 'PAUSED') {
+                gameState = 'PLAYING';
+                pauseScreen.classList.add('hidden');
+                clock.getDelta();
+            }
+        }
+
+        // Kawalan Papan Kekunci
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Escape' || e.code === 'KeyP') {
+                if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+                    togglePause();
+                    return;
+                }
+            }
+            if (gameState === 'START' && (e.code === 'Space' || e.code === 'Enter')) {
+                startGame();
+                return;
+            }
+            if (gameState === 'GAMEOVER' && (e.code === 'Space' || e.code === 'Enter')) {
+                startGame();
+                return;
+            }
+            switch (e.code) {
+                case 'ArrowLeft':
+                case 'KeyA':
+                    moveLeft();
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    moveRight();
+                    break;
+                case 'ArrowUp':
+                case 'KeyW':
+                case 'Space':
+                    e.preventDefault();
+                    jump();
+                    break;
+            }
+        });
+
+        // Kawalan Butang Sentuh (Telefon Pintar & Tablet)
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+        const btnJump = document.getElementById('btn-jump');
+
+        function bindTouchButton(btn, actionFn) {
+            if (!btn) return;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                soundFX.init();
+                actionFn();
+            });
+            btn.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+
+        bindTouchButton(btnLeft, moveLeft);
+        bindTouchButton(btnRight, moveRight);
+        bindTouchButton(btnJump, jump);
+
+        // Sokongan Swipe (Leret jari pada skrin)
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const dx = e.changedTouches[0].screenX - touchStartX;
+            const dy = e.changedTouches[0].screenY - touchStartY;
+            const minSwipe = 30;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx > minSwipe) moveRight();
+                else if (dx < -minSwipe) moveLeft();
+            } else {
+                if (dy < -minSwipe) jump();
+            }
+        }, { passive: true });
+
+        // Butang Mula, Main Semula, Jeda & Bunyi
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        document.getElementById('pause-btn').addEventListener('click', togglePause);
+        document.getElementById('resume-btn').addEventListener('click', togglePause);
+
+        // Butang Pilihan Model Preset (Default / Nami / Luffy)
+        presetButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const preset = btn.dataset.preset;
+                if (preset === 'default') {
+                    resetToDefaultModel();
+                    soundFX.init();
+                    soundFX.playSwitch();
+                } else if (PRESET_MODELS[preset]) {
+                    loadGLBFromURL(PRESET_MODELS[preset].url, PRESET_MODELS[preset].name, preset);
+                }
+            });
+        });
+
+        // Butang Muat Naik Model .GLB
+        const triggerUpload = () => glbFileInput.click();
+        document.getElementById('upload-glb-btn').addEventListener('click', triggerUpload);
+        document.getElementById('pause-upload-btn').addEventListener('click', triggerUpload);
+        document.getElementById('gameover-upload-btn').addEventListener('click', triggerUpload);
+
+        glbFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) loadGLBFile(file);
+            glbFileInput.value = '';
+        });
+
+        // Tetapan Model (Skala, Putar 180°, Reset Default)
+        document.getElementById('toggle-model-panel-btn').addEventListener('click', () => {
+            modelSettingsPanel.classList.toggle('hidden');
+        });
+
+        modelScaleSlider.addEventListener('input', (e) => {
+            userScaleMultiplier = parseFloat(e.target.value);
+            scaleValueLabel.textContent = userScaleMultiplier.toFixed(2) + 'x';
+            applyCustomModelScaleAndRotation();
+        });
+
+        const rotateModel180 = () => {
+            customRotationY = (customRotationY + Math.PI) % (Math.PI * 2);
+            applyCustomModelScaleAndRotation();
+            soundFX.init();
+            soundFX.playSwitch();
+        };
+        document.getElementById('rotate-180-btn').addEventListener('click', rotateModel180);
+        document.getElementById('pause-rotate-btn').addEventListener('click', rotateModel180);
+
+        document.getElementById('reset-model-btn').addEventListener('click', resetToDefaultModel);
+        document.getElementById('pause-reset-btn').addEventListener('click', resetToDefaultModel);
+
+        // Sokongan Drag & Drop Fail .GLB pada Tetingkap
+        let dragCounter = 0;
+        window.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            dropOverlay.classList.remove('hidden');
+        });
+        window.addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+        window.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter <= 0) {
+                dragCounter = 0;
+                dropOverlay.classList.add('hidden');
+            }
+        });
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dropOverlay.classList.add('hidden');
+            if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+                loadGLBFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        soundToggleBtn.addEventListener('click', () => {
+            soundFX.init();
+            soundFX.enabled = !soundFX.enabled;
+            iconSoundOn.classList.toggle('hidden', !soundFX.enabled);
+            iconSoundOff.classList.toggle('hidden', soundFX.enabled);
+        });
+
+        // ============================================================
+        // 6. ALIRAN PERMAINAN (Mula, Tamat, Kemas Kini)
+        // ============================================================
+        function clearObjects() {
+            obstacles.forEach(o => scene.remove(o.mesh));
+            obstacles = [];
+            coins.forEach(c => scene.remove(c));
+            coins = [];
+            particles.forEach(p => scene.remove(p));
+            particles = [];
+        }
+
+        function startGame() {
+            soundFX.init();
+            clearObjects();
+
+            gameState = 'PLAYING';
+            currentLane = 1;
+            targetX = LANES[1];
+            playerGroup.position.set(LANES[1], getPlayerBaseY(), 0);
+            playerGroup.rotation.set(0, 0, 0);
+            playerGroup.visible = true;
+            playerVelocityY = 0;
+            isGrounded = true;
+
+            if (isCustomModel && runAction) {
+                fadeToAction(runAction, 0.15);
+            }
+
+            score = 0;
+            coinCount = 0;
+            speed = BASE_SPEED;
+            spawnTimer = 0.6;
+            coinSpawnTimer = 0.3;
+
+            scoreDisplay.textContent = '0';
+            coinDisplay.textContent = '0';
+            speedDisplay.textContent = '1.0x';
+
+            startScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            mobileControls.classList.remove('hidden');
+
+            clock.getDelta();
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            soundFX.playCrash();
+            createBurst(playerGroup.position, 0xff0055, 28);
+            createBurst(playerGroup.position, 0x00ffff, 18);
+            playerGroup.visible = false;
+
+            const finalScoreInt = Math.floor(score);
+            if (finalScoreInt > highScore) {
+                highScore = finalScoreInt;
+                localStorage.setItem('cyber_run_3d_highscore', highScore.toString());
+            }
+
+            finalScore.textContent = finalScoreInt;
+            finalCoins.textContent = coinCount;
+            finalHighscore.textContent = highScore;
+            highscoreDisplay.textContent = highScore;
+            startHighscore.textContent = highScore;
+
+            hud.classList.add('hidden');
+            mobileControls.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            gameoverScreen.classList.remove('hidden');
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ============================================================
+        // 7. GELUNG ANIMASI UTAMA (Game Loop)
+        // ============================================================
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            if (mixer && gameState !== 'PAUSED') {
+                mixer.update(dt);
+            }
+
+            if (gameState !== 'PAUSED') {
+                const visualSpeed = (gameState === 'PLAYING') ? speed : 16;
+                gridHelper1.position.z += visualSpeed * dt;
+                gridHelper2.position.z += visualSpeed * dt;
+                if (gridHelper1.position.z > 90) gridHelper1.position.z -= 240;
+                if (gridHelper2.position.z > 90) gridHelper2.position.z -= 240;
+            }
+
+            if (engineGlow && defaultModelGroup.visible) {
+                engineGlow.scale.setScalar(0.85 + Math.random() * 0.35);
+            }
+
+            if (gameState === 'PLAYING') {
+                score += dt * (speed * 0.45);
+                speed = Math.min(MAX_SPEED, BASE_SPEED + (score * 0.035));
+
+                scoreDisplay.textContent = Math.floor(score);
+                speedDisplay.textContent = (speed / BASE_SPEED).toFixed(1) + 'x';
+
+                const diffX = targetX - playerGroup.position.x;
+                playerGroup.position.x += diffX * Math.min(1, dt * 14);
+                playerGroup.rotation.z = -diffX * (isCustomModel ? 0.1 : 0.22);
+
+                const baseY = getPlayerBaseY();
+
+                if (!isGrounded) {
+                    playerVelocityY += GRAVITY * dt;
+                    playerGroup.position.y += playerVelocityY * dt;
+                    if (!isCustomModel) {
+                        playerGroup.rotation.x = Math.max(-0.35, Math.min(0.35, playerVelocityY * 0.025));
+                    }
+
+                    if (playerGroup.position.y <= baseY) {
+                        playerGroup.position.y = baseY;
+                        playerVelocityY = 0;
+                        isGrounded = true;
+                        playerGroup.rotation.x = 0;
+                        if (isCustomModel && runAction) {
+                            fadeToAction(runAction, 0.15);
+                        }
+                    }
+                } else if (!isCustomModel) {
+                    playerGroup.position.y = baseY + Math.sin(performance.now() * 0.008) * 0.08;
+                } else {
+                    playerGroup.position.y = baseY;
+                }
+
+                camera.position.x += (playerGroup.position.x * 0.35 - camera.position.x) * dt * 6;
+
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    spawnObstacle();
+                    spawnTimer = Math.max(0.55, 1.35 - (speed - BASE_SPEED) * 0.015);
+                }
+
+                coinSpawnTimer -= dt;
+                if (coinSpawnTimer <= 0) {
+                    spawnCoin();
+                    coinSpawnTimer = 0.7 + Math.random() * 0.9;
+                }
+
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    obs.mesh.position.z += speed * dt;
+
+                    const dx = Math.abs(playerGroup.position.x - obs.mesh.position.x);
+                    const dz = Math.abs(playerGroup.position.z - obs.mesh.position.z);
+                    const dy = playerGroup.position.y - obs.height;
+
+                    if (dx < 1.25 && dz < 1.35 && dy < 0.15) {
+                        gameOver();
+                        return;
+                    }
+
+                    if (obs.mesh.position.z > 15) {
+                        scene.remove(obs.mesh);
+                        obstacles.splice(i, 1);
+                    }
+                }
+
+                for (let i = coins.length - 1; i >= 0; i--) {
+                    const c = coins[i];
+                    c.position.z += speed * dt;
+                    c.rotation.y += dt * 4;
+                    c.rotation.x += dt * 2;
+
+                    const dist = playerGroup.position.distanceTo(c.position);
+                    if (dist < 1.65) {
+                        coinCount++;
+                        score += 25;
+                        coinDisplay.textContent = coinCount;
+                        soundFX.playCoin();
+                        createBurst(c.position, 0xffd700, 10);
+                        scene.remove(c);
+                        coins.splice(i, 1);
+                        continue;
+                    }
+
+                    if (c.position.z > 15) {
+                        scene.remove(c);
+                        coins.splice(i, 1);
+                    }
+                }
+            } else if (gameState === 'START') {
+                if (!isCustomModel) {
+                    playerGroup.position.y = PLAYER_BASE_Y + Math.sin(performance.now() * 0.004) * 0.22;
+                    playerGroup.rotation.z = Math.sin(performance.now() * 0.002) * 0.12;
+                } else {
+                    playerGroup.position.y = 0;
+                    playerGroup.rotation.z = 0;
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.position.addScaledVector(p.userData.vel, dt);
+                p.userData.life -= dt * 2.2;
+                p.scale.setScalar(Math.max(0.01, p.userData.life));
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThree();
+            animate();
+        };
+    </script>
+</body>
+</html>
